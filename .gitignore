@@ -1,0 +1,6 @@
+node_modules/
+dist/
+shots/
+# design files and the original brief stay on this computer only
+brief/
+*.log

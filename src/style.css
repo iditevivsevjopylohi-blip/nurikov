@@ -1,0 +1,270 @@
+/* nurikov: a design canvas that came alive.
+   Monochrome: paper, ink, a faint grid. Inter everywhere, four sizes:
+   32px folder labels · 20px panel titles · 16px body · 12–13px small details. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --ink: #000000;
+  --ribbon: #000000;
+  --muted: #5c5c5c;            /* 6.6:1 on white: passes WCAG AA */
+  --grid: rgba(0, 0, 0, 0.075);
+  --grid-major: rgba(0, 0, 0, 0.12);
+  --card: #ffffff;
+  --card-edge: #d6d6d6;
+  --card-end: #f1f1f1;
+  --shadow: #000000;
+  --shadow-op: 0.10;
+  --snake-shadow: rgba(0, 0, 0, 0.22);
+  --noise-op: 0.55;
+  --hair: rgba(0, 0, 0, 0.13);
+  --ruler-bg: rgba(255, 255, 255, 0.94);
+  --ruler-line: rgba(0, 0, 0, 0.14);
+  --dim: 0.32;
+  font: 400 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* the same canvas at night */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141414;
+    --ink: #f2f2f2;
+    --ribbon: #ffffff;
+    --muted: #a8a8a8;          /* 7.3:1 on #1e1e1e */
+    --grid: rgba(255, 255, 255, 0.08);
+    --grid-major: rgba(255, 255, 255, 0.13);
+    --card: #1e1e1e;
+    --card-edge: #0f0f0f;
+    --card-end: #1a1a1a;
+    --shadow: #000000;
+    --shadow-op: 0.55;
+    --snake-shadow: rgba(0, 0, 0, 0.7);
+    --noise-op: 0.35;
+    --hair: rgba(255, 255, 255, 0.14);
+    --ruler-bg: rgba(20, 20, 20, 0.94);
+    --ruler-line: rgba(255, 255, 255, 0.14);
+    --dim: 0.4;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+body { -webkit-font-smoothing: antialiased; }
+
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.noscript { position: fixed; left: 16px; bottom: 16px; margin: 0; }
+
+/* ─── canvas ───────────────────────────────────────────────────────────────── */
+.stage {
+  position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;   /* own layer: redrawing the folders never repaints the grid */
+}
+/* 60-unit cells, a darker line every 5 cells (300 units). --minor, --major, --gx, --gy
+   are set from the camera in main.js, so the grid lines up with the SVG exactly. */
+.grid-bg {
+  position: fixed; inset: 0; pointer-events: none;
+  --minor: 60px; --major: 300px; --gx: 0px; --gy: 0px;
+  background-image:
+    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: var(--major) var(--major), var(--major) var(--major), var(--minor) var(--minor), var(--minor) var(--minor);
+  background-position: var(--gx) var(--gy);
+}
+.paper-edge { stop-color: var(--card-edge); }
+.paper-face { stop-color: var(--card); }
+.paper-end { stop-color: var(--card-end); }
+.soft-shadow { flood-color: var(--shadow); flood-opacity: var(--shadow-op); }
+
+#cards { transition: opacity 0.35s ease; }
+.stage.is-open #cards, .stage.is-open #tag { opacity: var(--dim); }
+#tag { transition: opacity 0.35s ease; }
+.stage.is-open.tag-covered #tag { opacity: 0; pointer-events: none; }
+
+.card { cursor: pointer; outline: none; }
+.card-body { fill: url(#paper); stroke: var(--ink); stroke-width: 1.2; filter: url(#soft); transition: stroke-width 0.15s; }
+.card-noise { fill: url(#noise); opacity: var(--noise-op); pointer-events: none; }
+.card-label {
+  fill: var(--ink); font-family: Inter, system-ui, sans-serif; font-weight: 400;
+  opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+}
+.card.show .card-label { opacity: 1; }
+.card:focus-visible .card-body { stroke-width: 2.6; }
+.ov-label { opacity: 1; transition: none; }
+
+.slice, #overlay .snake, #overlay .snake-shadow { pointer-events: none; }
+.snake { fill: var(--ribbon); }
+.snake-shadow { fill: var(--snake-shadow); filter: url(#blur); }
+
+/* name tag: a selected text layer */
+.tag { cursor: grab; touch-action: none; }
+.tag.dragging { cursor: grabbing; }
+.tag-box, .tag-handle { fill: var(--card); stroke: var(--ink); stroke-width: 1; }
+.tag-text { fill: var(--ink); font-family: Inter, system-ui, sans-serif; font-size: 32px; }
+
+/* hover / focus selection box */
+.sel { pointer-events: none; }
+.sel-box { fill: none; stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sel-handle { fill: var(--card); stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sel-pill { fill: var(--ink); }
+.sel-text { fill: var(--bg); font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+/* ─── rulers + readout ─────────────────────────────────────────────────────── */
+.ruler, .ruler-corner { position: fixed; z-index: 20; background: var(--ruler-bg); pointer-events: none; }
+.ruler-top { top: 0; left: 0; right: 0; height: 24px; border-bottom: 1px solid var(--ruler-line); }
+.ruler-left { top: 0; bottom: 0; left: 0; width: 24px; border-right: 1px solid var(--ruler-line); }
+.ruler-corner { top: 0; left: 0; width: 24px; height: 24px; z-index: 21; border-right: 1px solid var(--ruler-line); border-bottom: 1px solid var(--ruler-line); }
+.ruler canvas { display: block; width: 100%; height: 100%; }
+.ruler-mark { position: absolute; top: 0; left: 0; background: var(--ink); opacity: 0; transition: opacity 0.2s; }
+.ruler-mark.on { opacity: 1; }
+.ruler-top .ruler-mark { width: 1px; height: 100%; }
+.ruler-left .ruler-mark { width: 100%; height: 1px; }
+
+.readout {
+  position: fixed; left: 40px; bottom: 16px; z-index: 20; pointer-events: none;
+  display: flex; gap: 14px; font-size: 12px; line-height: 1; color: var(--muted);
+  font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.2s;
+}
+.readout b { font-weight: 400; color: var(--ink); display: inline-block; min-width: 4ch; }
+.readout.on { opacity: 1; }
+
+@media (max-width: 699px) {
+  .ruler, .ruler-corner { display: none; }
+}
+@media (max-width: 699px), (pointer: coarse) {
+  .readout { display: none; }
+}
+
+/* ─── open folder panel ────────────────────────────────────────────────────── */
+.panel {
+  --r: 9px; --gutter: 72px;
+  position: fixed; z-index: 10; display: flex; flex-direction: column;
+  color: var(--ink); border-radius: var(--r); overflow: hidden;
+  opacity: 0; pointer-events: none;
+}
+.panel[hidden] { display: none; }
+.panel.ready { pointer-events: auto; }
+.panel-mark { display: none; }
+
+.panel-head {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 16px 12px 12px var(--gutter); flex: none;
+}
+.panel-heading { flex: 1; padding-top: 10px; }
+.panel-title { margin: 0; font-size: 20px; font-weight: 400; line-height: 1.3; outline: none; }
+.panel-sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.panel-close {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink);
+  cursor: pointer; transition: border-color 0.15s;
+}
+.panel-close svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.panel-close:hover { border-color: var(--hair); }
+.panel-close:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.panel-body {
+  flex: 1; overflow: auto; overscroll-behavior: contain;
+  padding: 4px 32px 32px var(--gutter); font-size: 16px; line-height: 1.55;
+}
+.panel-body > :first-child { margin-top: 0; }
+
+/* phone: full-screen sheet from the bottom */
+.panel.sheet {
+  inset: 0; width: auto; height: auto; border-radius: 0;
+  background: var(--card); opacity: 1;
+  transform: translateY(100%); transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.panel.sheet.in { transform: none; }
+.panel.sheet.no-anim { transition: none; }
+.panel.sheet .panel-mark {
+  display: block; position: absolute; left: 20px; top: 0; width: 30px; height: 84px;
+  background: var(--ribbon);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 13px), 0 100%);
+}
+.panel.sheet .panel-head { padding: calc(16px + env(safe-area-inset-top)) 12px 16px 66px; min-height: 100px; }
+.panel.sheet .panel-close { width: 52px; height: 52px; border-color: var(--hair); }
+.panel.sheet .panel-close svg { width: 24px; height: 24px; }
+.panel.sheet .panel-body { padding: 0 20px calc(40px + env(safe-area-inset-bottom)); }
+
+/* ─── panel content ────────────────────────────────────────────────────────── */
+.empty, .muted { color: var(--muted); }
+.empty { margin: 0; }
+
+.link-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hair); }
+.link-row {
+  display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 4px;
+  color: inherit; text-decoration: none; border-bottom: 1px solid var(--hair);
+}
+.link-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 4px; }
+.link-icon {
+  flex: none; width: 38px; height: 38px; display: grid; place-items: center;
+  border: 1px solid var(--ink); border-radius: 9px;
+}
+.link-text { display: flex; flex-direction: column; min-width: 0; }
+.link-name { line-height: 1.3; }
+.link-handle { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-arrow { margin-left: auto; flex: none; display: grid; transition: transform 0.2s ease; }
+.link-row:hover .link-arrow, .link-row:focus-visible .link-arrow { transform: translate(2px, -2px); }
+
+.about-top { display: flex; gap: 20px; align-items: flex-start; }
+.avatar {
+  flex: none; margin: 0; width: 96px; height: 96px; border-radius: 50%;
+  border: 1px solid var(--ink); overflow: hidden;
+}
+.avatar-empty { border: 1px dashed var(--muted); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.about-top .empty, .bio { margin: 0; padding-top: 4px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; margin: 28px 0 0; }
+.facts dt { font-size: 13px; color: var(--muted); padding-top: 3px; }
+.facts dd { margin: 0; }
+
+.intro { margin: 0 0 12px; }
+.dash-list { list-style: none; margin: 0; padding: 0; }
+.dash-list li { position: relative; padding-left: 24px; margin: 8px 0; }
+.dash-list li::before {
+  content: ""; position: absolute; left: 2px; top: 0.78em; width: 10px; height: 1px; background: var(--ink);
+}
+
+.badge {
+  display: inline-flex; align-items: center; gap: 8px; margin: 0;
+  padding: 5px 12px; border: 1px solid var(--ink); border-radius: 999px;
+  font-size: 13px; font-weight: 500; letter-spacing: 0.08em; line-height: 1.2;
+}
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge-open { background: var(--ink); color: var(--bg); }
+.section-title {
+  margin: 28px 0 10px; font-size: 12px; font-weight: 500; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--muted);
+}
+.prices { width: 100%; border-collapse: collapse; }
+.prices th {
+  text-align: left; font-size: 13px; font-weight: 400; color: var(--muted);
+  padding: 0 12px 8px 0; border-bottom: 1px solid var(--ink);
+}
+.prices td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--hair); vertical-align: top; }
+.prices .price { text-align: right; padding-right: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prices .desc { color: var(--muted); }
+.contact p { margin: 0 0 10px; }
+.email { user-select: all; }
+.button-link {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px;
+  border: 1px solid var(--ink); border-radius: 9px; color: inherit; text-decoration: none;
+}
+.button-link:hover { background: var(--ink); color: var(--bg); }
+.button-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+@media (max-width: 699px) {
+  .about-top { flex-direction: column; }
+  .prices td { padding-right: 8px; }
+}
+
+/* ─── reduced motion: everything still works, nothing moves ─────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
